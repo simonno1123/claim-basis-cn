@@ -26,6 +26,7 @@ skills/claim-basis/
     06-data-interface.md           接口要求（调用方的输入；数据层的请求、核验状态与引用写法）
     07-output-format.md            输出格式（供引用方按部分取用；最终输出以此为准）
 tests/regression-cases.md          虚构回归案例与运行方式
+tests/data-layer/                  数据层验证记录（北大法宝等）
 ```
 
 ## 使用
