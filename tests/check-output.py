@@ -11,7 +11,7 @@ STATUS = ['已核验', '部分核验', '冲突', '未找到', '未检索', '使�
 ST = '|'.join(STATUS)
 VALUES = ['诉讼中已主张', '仅在诉讼外表示过', '未主张', '未知']
 ID = r'[NK]-\d+'
-VAGUE = r'存在争议|两种理解|由法院认定|按基本规则|依基本规则|见〔|或被告|不明'
+VAGUE = r'待查|待证|存在争议|两种理解|法院|基本规则|不明|(?:原告|请求权人)\s*(?:或|/|／)\s*(?:被告|相对人)'
 FILLER = r'举证责任|举证|证明|分配|归属|规则|法律适用问题|法律问题|法律判断|不涉及|待核验|待定|未定|[\s（）()，,、；;。—-]'
 
 
@@ -49,7 +49,7 @@ def check(path):
             dup.add(cells[0])
         k = head.index('状态') if '状态' in head else -1
         value = cells[k] if 0 <= k < len(cells) else ''
-        found = next((x for x in STATUS if value.startswith(x)), None)
+        found = next((x for x in STATUS if re.match(rf'{x}(?!\s*[/／])', value)), None)
         if not found:
             problems.append(f'清单状态不在七种之内：{cells[0]} → {value[:20] or "空"}')
         status[cells[0]] = found
@@ -84,18 +84,22 @@ def check(path):
         for g in got:
             if not any(g.startswith(v) for v in VALUES):
                 problems.append(f'是否已主张取值不合规：{title[:12]} → {g[:20]}')
-            elif re.match('|'.join(rf'{v}\s*/' for v in VALUES), g):
-                problems.append(f'是否已主张照抄模板：{title[:12]}')
+            elif re.match('|'.join(rf'{v}\s*(?:/|／|或)' for v in VALUES), g):
+                problems.append(f'是否已主张写了多个取值：{title[:12]} → {g[:20]}')
+    if '输出模式：简要' not in text and not part(text, '四', '五'):
+        problems.append('缺少第四部分')
     for head, cells in rows(part(text, '四', '五')):
-        if not head or head[0] != '要件':
+        if '要件' not in head:
             continue
         k = next((i for i, c in enumerate(head) if '举证' in c), None)
         if k is None:
             problems.append('要件表缺少"举证责任方"栏')
             continue
         value = cells[k] if k < len(cells) else ''
-        party = re.sub(FILLER, '', re.sub(rf'〔{ID}(?: (?:{ST}))?〕', '', value))
-        if not party or re.search(VAGUE, value):
+        # 括号内是说明，只看括号外有没有写出具体一方
+        outside = re.sub(r'（[^（）]*）|\([^()]*\)', '', re.sub(rf'〔{ID}(?: (?:{ST}))?〕', '', value))
+        party = re.sub(FILLER, '', outside)
+        if not party or re.search(VAGUE, outside):
             problems.append(f'举证责任方未落到一方：{cells[0][:20]} → {value[:30] or "空"}')
     return problems
 
