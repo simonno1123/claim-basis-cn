@@ -29,10 +29,12 @@ def check(path):
         problems.append(f'清单有、正文未引用：{sorted(set(listed) - cited)}')
     if cited - set(listed):
         problems.append(f'正文有、清单没有：{sorted(cited - set(listed))}')
+    # 已核验的依据，正文可以省略状态
+    verified = set(re.findall(rf'^\|\s*({ID})\s*\|.*\|\s*已核验[^|]*\|', listing, re.M))
     bare = []
     for n, line in enumerate(body.splitlines(), 1):
         rest = re.sub(rf'〔{ID} (?:{STATUS})〕', '', line)
-        hit = re.findall(ID, rest)
+        hit = [i for i in re.findall(ID, rest) if i not in verified]
         if hit:
             bare.append(f'{n}行 {"、".join(hit)}')
     if bare:
