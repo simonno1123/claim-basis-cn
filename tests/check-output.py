@@ -3,6 +3,7 @@
 用法：python3 tests/check-output.py 输出文件.md [...]
 只查格式，不判断法律分析是否正确。查不出来的，由评分员通读：
 凭记忆写规则、转述漏条件、状态标高、几项抗辩权是否逐项写明。
+输出模式为简要的，不查第四至六部分和各 RR 的检验细节，以完整分析核对。
 """
 import re
 import sys
@@ -41,6 +42,7 @@ def check(path):
         return ['缺少第七部分']
     body = text[:text.index(listing)]
     tail = part(text, '八', '九')
+    brief = bool(re.search(r'输出模式[：:]\s*简要', text))
     problems, status, dup = [], {}, set()
     for head, cells in rows(listing):
         if not re.fullmatch(ID, cells[0]):
@@ -56,13 +58,16 @@ def check(path):
     if dup:
         problems.append(f'清单编号重复：{sorted(dup)}')
     cited = set(re.findall(ID, body))
-    if set(status) - cited:
+    # 简要模式省略第四至六部分，清单编号的引用以完整分析核对
+    if not brief and set(status) - cited:
         problems.append(f'清单有、正文未引用：{sorted(set(status) - cited)}')
     missing = (cited | set(re.findall(ID, tail))) - set(status)
     if missing:
         problems.append(f'正文有、清单没有：{sorted(missing)}')
     bare, wrong = [], []
-    for n, line in enumerate(body.splitlines(), 1):
+    offset = text[:text.index(tail)].count('\n') if tail else 0
+    lines = list(enumerate(body.splitlines(), 1)) + list(enumerate(tail.splitlines(), offset + 1))
+    for n, line in lines:
         for i, x in re.findall(rf'〔({ID}) ({ST})〕', line):
             if status.get(i) and status[i] != x:
                 wrong.append(f'{n}行 {i} 正文{x}、清单{status[i]}')
@@ -76,7 +81,7 @@ def check(path):
         problems.append(f'未各带状态（{len(bare)} 行）：' + '；'.join(bare[:8]))
     for sec in re.split(r'^### ', part(text, '三', '四'), flags=re.M)[1:]:
         title = sec.splitlines()[0]
-        if not title.startswith('RR-') or '未见可能的抗辩权' in sec:
+        if brief or not title.startswith('RR-') or '未见可能的抗辩权' in sec:
             continue
         got = re.findall(r'是否已主张["”）)]?\s*[：:]\W{0,4}([^\n]{0,30})', sec)
         if not got:
@@ -86,7 +91,7 @@ def check(path):
                 problems.append(f'是否已主张取值不合规：{title[:12]} → {g[:20]}')
             elif re.match('|'.join(rf'{v}\s*(?:/|／|或)' for v in VALUES), g):
                 problems.append(f'是否已主张写了多个取值：{title[:12]} → {g[:20]}')
-    if '输出模式：简要' not in text and not part(text, '四', '五'):
+    if not brief and not part(text, '四', '五'):
         problems.append('缺少第四部分')
     for head, cells in rows(part(text, '四', '五')):
         if '要件' not in head:
