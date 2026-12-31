@@ -41,8 +41,29 @@ def check(path):
     if part3:
         for sec in re.split(r'^### ', part3.group(0), flags=re.M)[1:]:
             title = sec.splitlines()[0]
-            if title.startswith('RR-') and not re.search(rf'{VALUES}|未见可能的抗辩权', sec):
+            stated = '是否已主张' in sec and re.search(VALUES, sec)
+            if title.startswith('RR-') and not stated and '未见可能的抗辩权' not in sec:
                 problems.append(f'未写是否已主张：{title[:30]}')
+    part4 = re.search(r'^## 四、.*?(?=^## 五、)', text, re.M | re.S)
+    if part4:
+        col = None
+        for line in part4.group(0).splitlines():
+            if not line.startswith('|'):
+                col = None
+                continue
+            cells = [c.strip() for c in line.strip().strip('|').split('|')]
+            if col is None:
+                hits = [k for k, c in enumerate(cells) if '举证责任' in c]
+                col = hits[0] if hits else -1
+                continue
+            if col < 0 or col >= len(cells) or set(cells[col]) <= set('-: '):
+                if col >= 0 and set(line) - set('|-: '):
+                    problems.append(f'举证责任方为空：{cells[0][:20]}')
+                continue
+            party = re.sub(rf'〔{ID} (?:{STATUS})〕', '', cells[col])
+            party = re.sub(r'举证责任|举证|证明|分配|归属|规则|法律适用问题|法律问题|法律判断|不涉及|待核验|待定|未定|[\s（）()，,、；;。—-]', '', party)
+            if not party:
+                problems.append(f'举证责任方未落到一方：{cells[0][:20]} → {cells[col][:30]}')
     return problems
 
 
